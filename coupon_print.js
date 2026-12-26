@@ -38,13 +38,13 @@
 
         // 第 8 點注意事項（對齊原範本粗體位置）
         overlays.push(
-          `<div class="ov-note8" style="top:${(basePct + 20.45).toFixed(2)}%;">8. 憑券折抵。</div>`
+          `<div class="ov-note8" style="top:${(basePct + 20.35).toFixed(2)}%;">8. 憑券折抵。</div>`
         );
 
         // 若為 3 小時使用券，以同色底蓋住「1」並印上「3」
         if (hours === 3) {
           overlays.push(
-            `<div class="ov-hour-patch" style="top:${(basePct + 4.88).toFixed(2)}%;">3</div>`
+            `<div class="ov-hour-patch" style="top:${(basePct + 4.95).toFixed(2)}%;">3</div>`
           );
         }
 
