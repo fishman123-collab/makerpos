@@ -36,14 +36,21 @@ createApp({
       receiptData: {},
 
       couponGen: {
+        couponType: 'EQUIPMENT',
         hours: 1,
+        amount: 100,
+        productName: '',
+        productQuery: '',
         preprint: true,
         count: 4,
         expiryDate: '',
         note: '',
         namesText: ''
       },
-      lastGeneratedCoupons: null
+      showCouponProdDrop: false,
+      couponBatchList: [],
+      lastGeneratedCoupons: null,
+      courseRedeem: { code: '', note: '', info: null, error: '' }
     }
   },
   computed: {
@@ -58,6 +65,25 @@ createApp({
       } else {
         return this.inboundItem.selectedProduct && this.inboundItem.qty > 0;
       }
+    },
+    totalBatchCouponCount() {
+      return this.couponBatchList.reduce((sum, b) => sum + (parseInt(b.count, 10) || 0), 0);
+    },
+    couponProductMatches() {
+      const q = String(this.couponGen.productQuery || '').trim().toLowerCase();
+      if (!q) return this.products.slice(0, 30);
+      return this.products.filter(p =>
+        String(p.name || '').toLowerCase().includes(q) ||
+        String(p.sku || '').toLowerCase().includes(q)
+      ).slice(0, 30);
+    },
+    previewCouponLabel() {
+      const g = this.couponGen;
+      if (g.couponType === 'EQUIPMENT') return `${g.hours || 1}小時設備券`;
+      if (g.couponType === 'MATERIAL') return `${g.amount || 0}元耗材折抵券`;
+      if (g.couponType === 'REDEMPTION') return g.productName ? `${g.productName}兌換券` : '(請選取商品)';
+      if (g.couponType === 'COURSE') return `${g.amount > 0 ? g.amount + '元' : ''}課程折抵券`;
+      return '';
     },
     groupedOrders() {
       const groups = {};
@@ -436,36 +462,131 @@ createApp({
         if (saved) this.lastGeneratedCoupons = JSON.parse(saved);
       } catch (e) {}
     },
-    onCouponTypeChange() {
-      if (this.couponGen.hours === 3) {
+    setCouponType(t) {
+      this.couponGen.couponType = t;
+      if (t === 'EQUIPMENT') {
+        this.couponGen.hours = this.couponGen.hours || 1;
+        this.couponGen.preprint = this.couponGen.hours === 1;
+      } else if (t === 'MATERIAL') {
+        this.couponGen.amount = this.couponGen.amount || 100;
         this.couponGen.preprint = false;
-        if (!this.couponGen.expiryDate) this.couponGen.expiryDate = this.computeDefaultExpiryIso();
-      } else {
-        this.couponGen.preprint = true;
+      } else if (t === 'REDEMPTION') {
+        this.couponGen.preprint = false;
+      } else if (t === 'COURSE') {
+        this.couponGen.amount = this.couponGen.amount || 200;
+        this.couponGen.preprint = false;
       }
+      if (!this.couponGen.expiryDate) this.couponGen.expiryDate = this.computeDefaultExpiryIso();
     },
-    async submitGenerateCoupons() {
-      const names = this.couponGen.preprint
+    getCouponBatchTypeLabel(t) {
+      return { EQUIPMENT: '設備券', MATERIAL: '耗材券', REDEMPTION: '兌換券', COURSE: '課程券' }[t] || t;
+    },
+    selectCouponProduct(p) {
+      this.couponGen.productName = p.name;
+      this.couponGen.productQuery = p.name;
+      this.showCouponProdDrop = false;
+    },
+    hideCouponProdDrop() {
+      setTimeout(() => { this.showCouponProdDrop = false; }, 160);
+    },
+    buildCurrentCouponBatch() {
+      const g = this.couponGen;
+      if (g.couponType === 'MATERIAL' && (!g.amount || g.amount <= 0)) {
+        alert('請輸入大於 0 的耗材折抵金額！');
+        return null;
+      }
+      if (g.couponType === 'REDEMPTION' && !g.productName) {
+        alert('請先從「產品資料庫」下拉清單搜尋並點選要兌換的商品！');
+        return null;
+      }
+      const names = g.preprint
         ? []
-        : this.couponGen.namesText.split('\n').map(s => s.trim()).filter(Boolean);
-      const payload = {
-        hours: this.couponGen.hours,
-        preprint: this.couponGen.preprint,
-        count: this.couponGen.count || 4,
-        expiryDate: this.couponGen.preprint ? '' : (this.couponGen.expiryDate || this.computeDefaultExpiryIso()),
-        note: this.couponGen.note || '',
+        : g.namesText.split('\n').map(s => s.trim()).filter(Boolean);
+      const count = (!g.preprint && names.length > 0) ? names.length : Math.max(1, parseInt(g.count, 10) || 1);
+      return {
+        couponType: g.couponType,
+        hours: g.couponType === 'EQUIPMENT' ? (parseInt(g.hours, 10) || 1) : 0,
+        amount: (g.couponType === 'MATERIAL' || g.couponType === 'COURSE') ? (parseInt(g.amount, 10) || 0) : 0,
+        productName: g.couponType === 'REDEMPTION' ? g.productName : '',
+        label: this.previewCouponLabel,
+        preprint: Boolean(g.preprint),
+        count,
+        expiryDate: g.preprint ? '' : (g.expiryDate || this.computeDefaultExpiryIso()),
+        note: String(g.note || '').trim(),
         names
       };
+    },
+    addCouponBatchItem() {
+      const item = this.buildCurrentCouponBatch();
+      if (!item) return;
+      if (this.totalBatchCouponCount + item.count > 300) {
+        return alert('單次批次總張數不可超過 300 張！');
+      }
+      this.couponBatchList.push(item);
+      this.couponGen.namesText = '';
+    },
+    onCouponTypeChange() {
+      this.setCouponType(this.couponGen.hours === 3 ? 'EQUIPMENT' : 'EQUIPMENT');
+    },
+    async submitGenerateCoupons() {
+      let batches = this.couponBatchList.slice();
+      if (batches.length === 0) {
+        const single = this.buildCurrentCouponBatch();
+        if (!single) return;
+        batches = [single];
+      }
       this.loading = true;
-      const res = await callApi('adminBatchGenerateCoupons', payload);
+      const res = await callApi('adminBatchGenerateCoupons', { batches });
       this.loading = false;
       if (!res || !res.success) {
-        return alert((res && res.message) || '產生使用券失敗');
+        return alert((res && res.message) || '產生優惠券失敗');
       }
       this.lastGeneratedCoupons = res.data;
       localStorage.setItem('maker_coupon_print_data', JSON.stringify(res.data));
+      this.couponBatchList = [];
       alert(res.message);
       window.open('coupon_print.html', '_blank');
+    },
+    getAdminOperatorPayload() {
+      const u = this.currentUser || {};
+      return {
+        operatorEmail: u.email || '',
+        operatorLineId: u.lineId || '',
+        operatorName: u.name || ''
+      };
+    },
+    async adminQueryCourseCoupon() {
+      const code = String(this.courseRedeem.code || '').trim().toUpperCase();
+      if (!code) { this.courseRedeem.error = '請輸入課程折抵券序號'; return; }
+      this.courseRedeem.code = code;
+      this.courseRedeem.error = '';
+      this.courseRedeem.info = null;
+      this.loading = true;
+      const res = await callApi('checkCourseCoupon', { code, ...this.getAdminOperatorPayload() });
+      this.loading = false;
+      if (res && res.success) {
+        this.courseRedeem.info = res.data;
+      } else {
+        this.courseRedeem.error = (res && res.message) || '查詢失敗';
+      }
+    },
+    async adminConfirmRedeemCourseCoupon() {
+      if (!this.courseRedeem.info || !this.courseRedeem.info.code) return;
+      this.loading = true;
+      this.courseRedeem.error = '';
+      const res = await callApi('redeemCourseCoupon', {
+        code: this.courseRedeem.info.code,
+        courseNote: this.courseRedeem.note || '',
+        ...this.getAdminOperatorPayload()
+      });
+      this.loading = false;
+      if (res && res.success) {
+        alert(res.message);
+        this.courseRedeem.info = null;
+        this.courseRedeem.code = '';
+      } else {
+        this.courseRedeem.error = (res && res.message) || '核銷失敗';
+      }
     },
     openLastCouponPrint() {
       if (!this.lastGeneratedCoupons) return;

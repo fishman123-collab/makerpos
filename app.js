@@ -66,7 +66,14 @@ const app = createApp({
       activateCouponExpiry: '',
       activateCouponVerified: '',
       checkingActivate: false,
-      scanMode: 'redeem'
+      scanMode: 'redeem',
+      showCourseRedeemModal: false,
+      courseRedeemCode: '',
+      courseRedeemNote: '',
+      courseRedeemInfo: null,
+      courseRedeemError: '',
+      courseRedeemLoading: false,
+      courseRedeemHistory: []
     }
   },
   computed: {
@@ -362,6 +369,63 @@ const app = createApp({
         this.openCameraScanner();
     },
 
+    scanCourseCoupon() {
+        this.scanMode = 'course';
+        this.openCameraScanner();
+    },
+
+    openCourseRedeemModal() {
+        if (!this.isAdmin) return alert("權限不足：課程折抵券僅限館員或管理員核銷！");
+        this.courseRedeemError = '';
+        this.courseRedeemInfo = null;
+        this.showCourseRedeemModal = true;
+    },
+
+    getStaffOperatorPayload() {
+        const u = this.currentUser || {};
+        return {
+            operatorEmail: u.email || '',
+            operatorLineId: u.lineId || '',
+            operatorName: u.name || this.operatorName || ''
+        };
+    },
+
+    async queryCourseCoupon() {
+        const code = String(this.courseRedeemCode || '').trim().toUpperCase();
+        if (!code) { this.courseRedeemError = '請輸入或掃描課程折抵券序號'; return; }
+        this.courseRedeemCode = code;
+        this.courseRedeemError = '';
+        this.courseRedeemInfo = null;
+        this.courseRedeemLoading = true;
+        const res = await callApi('checkCourseCoupon', { code, ...this.getStaffOperatorPayload() });
+        this.courseRedeemLoading = false;
+        if (res && res.success) {
+            this.courseRedeemInfo = res.data;
+        } else {
+            this.courseRedeemError = (res && res.message) || '查詢失敗';
+        }
+    },
+
+    async confirmRedeemCourseCoupon() {
+        if (!this.courseRedeemInfo || !this.courseRedeemInfo.code) return;
+        this.courseRedeemLoading = true;
+        this.courseRedeemError = '';
+        const res = await callApi('redeemCourseCoupon', {
+            code: this.courseRedeemInfo.code,
+            courseNote: this.courseRedeemNote || '',
+            ...this.getStaffOperatorPayload()
+        });
+        this.courseRedeemLoading = false;
+        if (res && res.success) {
+            this.courseRedeemHistory.unshift(res.data);
+            this.courseRedeemInfo = null;
+            this.courseRedeemCode = '';
+            alert(res.message);
+        } else {
+            this.courseRedeemError = (res && res.message) || '核銷失敗';
+        }
+    },
+
     openCameraScanner() {
         this.showScanner = true;
         this.$nextTick(() => {
@@ -395,6 +459,11 @@ const app = createApp({
        if (this.scanMode === 'activate') {
          this.activateCouponCode = clean;
          this.verifyActivateCoupon();
+         return;
+       }
+       if (this.scanMode === 'course') {
+         this.courseRedeemCode = clean;
+         this.queryCourseCoupon();
          return;
        }
        this.couponInput = clean;
@@ -474,7 +543,9 @@ const app = createApp({
         this.couponInput = '';
         if (type === 'REDEMPTION') {
           const keyword = res.data.name.replace("兌換券","").replace("兌換","").trim();
-          const targetProduct = this.products.find(p => p.name.includes(keyword));
+          const targetProduct =
+            this.products.find(p => String(p.name || '').trim() === keyword) ||
+            this.products.find(p => String(p.name || '').includes(keyword));
           if (targetProduct) {
             this.addToCart(targetProduct, true, res.data.code);
             alert(`已自動加入兌換商品：${targetProduct.name} (贈品)`);

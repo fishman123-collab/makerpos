@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8">
-  <title>創客空間設備使用券列印（1:1 滿版 A4 四聯）</title>
+  <title>創客空間優惠券批次列印（1:1 滿版 A4 四聯）</title>
   <style>
     @page {
       size: A4 portrait;
@@ -92,6 +92,25 @@
       font-weight: 900;
       color: #2c241b;
       line-height: 1;
+    }
+    /* 非設備券（耗材折抵券／商品兌換券／課程折抵券）標題覆蓋區 */
+    .ov-title-patch {
+      position: absolute;
+      left: 34.5%;
+      width: 42.5%;
+      height: 4.55%;
+      background: #f6f3e4;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 0 4px;
+      font-weight: 900;
+      color: #2c241b;
+      line-height: 1.08;
+      letter-spacing: 0.02em;
+      overflow: hidden;
+      word-break: break-word;
     }
     .ov-serial {
       position: absolute;
@@ -192,9 +211,9 @@
 </head>
 <body>
   <div class="toolbar">
-    <div class="toolbar-title" id="toolbar-title">🎟️ 創客空間設備使用券列印預覽（1:1 滿版 A4 四聯）</div>
+    <div class="toolbar-title" id="toolbar-title">🎟️ 創客空間優惠券批次列印（1:1 滿版 A4 四聯）</div>
     <div class="toolbar-actions">
-      <button type="button" id="print-btn" class="btn btn-print">🖨️ 列印使用券（A4 滿版）</button>
+      <button type="button" id="print-btn" class="btn btn-print">🖨️ 一次列印全部（A4 滿版）</button>
       <button type="button" id="close-btn" class="btn btn-close">✕ 關閉視窗</button>
     </div>
   </div>
