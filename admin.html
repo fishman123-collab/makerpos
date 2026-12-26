@@ -69,6 +69,7 @@
       <li class="nav-item"><a class="nav-link" :class="{active: currentTab==='inbound'}" @click="currentTab='inbound'"><i class="fa-solid fa-truck-ramp-box"></i> 進貨入庫</a></li>
       <li class="nav-item"><a class="nav-link" :class="{active: currentTab==='stocktake'}" @click="currentTab='stocktake'"><i class="fa-solid fa-clipboard-check"></i> 盤點修正</a></li>
       <li class="nav-item"><a class="nav-link" :class="{active: currentTab==='orders'}" @click="loadOrders"><i class="fa-solid fa-file-invoice"></i> 訂單管理</a></li>
+      <li class="nav-item"><a class="nav-link" :class="{active: currentTab==='coupons'}" @click="openCouponsTab"><i class="fa-solid fa-ticket"></i> 設備使用券</a></li>
     </ul>
 
     <div v-if="currentTab === 'inbound'" class="card card-dashboard p-4">
@@ -220,6 +221,67 @@
       </div>
     </div>
 
+    <div v-if="currentTab === 'coupons'" class="card card-dashboard p-4">
+      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <div>
+          <h5 class="fw-bold m-0 text-primary"><i class="fa-solid fa-ticket me-1"></i> 創客設備使用券產出（1:1 原版 A4 四聯）</h5>
+          <small class="text-muted">序號採獨立前綴 <code>TNMK</code>，不與既有活動試算表序號衝突；可產出 1 小時待激活預印券或 3 小時課程學員券。</small>
+        </div>
+      </div>
+
+      <div class="row g-3">
+        <div class="col-md-6">
+          <label class="form-label fw-bold">券種</label>
+          <select class="form-select" v-model.number="couponGen.hours" @change="onCouponTypeChange">
+            <option :value="1">1 小時設備使用券（預印待激活實體券）</option>
+            <option :value="3">3 小時設備使用券（一般開課學員用）</option>
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label fw-bold">發放模式</label>
+          <select class="form-select" v-model="couponGen.preprint">
+            <option :value="true">預印空白待激活（狀態：未激活，刷碼才啟用）</option>
+            <option :value="false">直接發放／記名（狀態：未使用，寫入期限與姓名）</option>
+          </select>
+        </div>
+
+        <div class="col-md-4" v-if="couponGen.preprint || !couponGen.namesText.trim()">
+          <label class="form-label fw-bold">產生張數（建議 4 的倍數）</label>
+          <input type="number" class="form-control" v-model.number="couponGen.count" min="4" max="200" step="4">
+          <div class="d-flex gap-1 mt-1">
+            <button type="button" class="btn btn-outline-secondary btn-sm" @click="couponGen.count=4">4張</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" @click="couponGen.count=12">12張</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" @click="couponGen.count=20">20張</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" @click="couponGen.count=40">40張</button>
+          </div>
+        </div>
+
+        <div class="col-md-4" v-if="!couponGen.preprint">
+          <label class="form-label fw-bold">使用期限（預設 +30天遇週一/假日順延）</label>
+          <input type="date" class="form-control" v-model="couponGen.expiryDate">
+        </div>
+
+        <div class="col-md-4">
+          <label class="form-label fw-bold">發放備註／課程名稱（選填）</label>
+          <input type="text" class="form-control" v-model="couponGen.note" placeholder="如：12/26 電繡工作坊">
+        </div>
+
+        <div class="col-12" v-if="!couponGen.preprint">
+          <label class="form-label fw-bold">學員姓名清單（每行一位；留空則印出指定張數空白姓名欄）</label>
+          <textarea class="form-control" rows="4" v-model="couponGen.namesText" placeholder="王小明&#10;陳小美&#10;林大華"></textarea>
+        </div>
+      </div>
+
+      <div class="d-flex gap-2 mt-3 flex-wrap">
+        <button class="btn btn-primary fw-bold px-4" @click="submitGenerateCoupons" :disabled="loading">
+          <i class="fa-solid fa-wand-magic-sparkles me-1"></i> 產生序號並開啟 1:1 A4 四聯列印
+        </button>
+        <button class="btn btn-outline-success" v-if="lastGeneratedCoupons && lastGeneratedCoupons.items && lastGeneratedCoupons.items.length > 0" @click="openLastCouponPrint">
+          <i class="fa-solid fa-print me-1"></i> 重新開啟上次列印頁（{{ lastGeneratedCoupons.items.length }}張）
+        </button>
+      </div>
+    </div>
+
   </div>
 
   <div v-if="showReceiptModal" style="position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:10000;display:flex;justify-content:center;align-items:center;">
@@ -227,7 +289,7 @@
       <h5 class="mb-3">規費開立輔助 - {{ receiptData.id }}</h5>
       
       <div class="mb-3">
-        <label class="form-label small">繳款人姓名</label>
+        <label class="form-label small">繳款人{{ receiptData.hasTitle ? '（收據抬頭）' : '姓名' }}</label>
         <div class="input-group input-group-sm">
           <input type="text" class="form-control" :value="receiptData.customer" readonly>
           <button class="btn btn-outline-secondary" @click="copyText(receiptData.customer)">複製</button>

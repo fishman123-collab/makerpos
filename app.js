@@ -59,6 +59,14 @@ const app = createApp({
       showBookingList: false,
       longPressTimer: null,
       longPressInterval: null,
+      showReceiptMeta: false,
+      receiptTitle: '',
+      taxId: '',
+      activateCouponCode: '',
+      activateCouponExpiry: '',
+      activateCouponVerified: '',
+      checkingActivate: false,
+      scanMode: 'redeem'
     }
   },
   computed: {
@@ -155,13 +163,19 @@ const app = createApp({
           totalCouponDisc += applied;
         });
 
-        let final = payEquip + payBound + payGen;
-        final = Math.max(0, final - this.manualDiscount);
+        const matBeforeManual = payBound + payGen;
+        let final = payEquip + matBeforeManual;
+        let manualRem = Math.max(0, Number(this.manualDiscount) || 0);
+        let manualOnEquip = Math.min(payEquip, manualRem);
+        let manualOnMat = Math.max(0, manualRem - manualOnEquip);
+        const netMat = Math.max(0, matBeforeManual - manualOnMat);
+        final = Math.max(0, final - manualRem);
         return {
           rawEquip, rawBoundMat, rawGenMat,
           matToEquipDisc, genToBoundDisc,
           studentDisc, totalCouponDisc,
           billBeforeCoupon,
+          netMat,
           finalTotal: final
         };
     }
@@ -198,6 +212,7 @@ const app = createApp({
     hasStudentId() { this.validateCoupons(); }
   },
   async mounted() {
+    this.activateCouponExpiry = this.computeDefaultExpiryIso();
     await this.checkLoginStatus();
   },
   methods: {
@@ -314,8 +329,40 @@ const app = createApp({
       }
     },
 
-    // 呼叫 HTML5 QR Code 掃描器
+    // 呼叫 HTML5 QR Code 掃描器（支援「核銷折價券」與「激活贈券」）
+    computeDefaultExpiryIso() {
+        const holidaysMmdd = ['01-01', '02-28', '04-04', '04-05', '05-01', '10-10'];
+        const holidaysFull = [
+          '2026-02-16','2026-02-17','2026-02-18','2026-02-19','2026-02-20',
+          '2026-06-19','2026-09-25',
+          '2027-02-05','2027-02-06','2027-02-07','2027-02-08','2027-02-09',
+          '2027-06-09','2027-09-15'
+        ];
+        const d = new Date();
+        d.setHours(0, 0, 0, 0);
+        d.setDate(d.getDate() + 30);
+        const fmt = (dt) => `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
+        let guard = 0;
+        while (guard < 14) {
+          const s = fmt(d);
+          if (d.getDay() !== 1 && !holidaysMmdd.includes(s.slice(5)) && !holidaysFull.includes(s)) break;
+          d.setDate(d.getDate() + 1);
+          guard++;
+        }
+        return fmt(d);
+    },
+
     scanCode() {
+        this.scanMode = 'redeem';
+        this.openCameraScanner();
+    },
+
+    scanActivateCoupon() {
+        this.scanMode = 'activate';
+        this.openCameraScanner();
+    },
+
+    openCameraScanner() {
         this.showScanner = true;
         this.$nextTick(() => {
             if (!this.html5QrcodeScanner) {
@@ -328,9 +375,7 @@ const app = createApp({
                     this.closeScanner();
                     this.handleScanResult(decodedText);
                 },
-                (errorMessage) => {
-                    // 掃描過程中的錯誤(如未對焦)，忽略即可
-                }
+                () => {}
             ).catch((err) => {
                 alert("無法啟動相機: " + err);
                 this.closeScanner();
@@ -345,10 +390,33 @@ const app = createApp({
         this.showScanner = false;
     },
 
-    // 處理掃描後的字串 (直接套用折價券)
     handleScanResult(text) {
-       this.couponInput = text.trim();
+       const clean = String(text || '').trim().toUpperCase();
+       if (this.scanMode === 'activate') {
+         this.activateCouponCode = clean;
+         this.verifyActivateCoupon();
+         return;
+       }
+       this.couponInput = clean;
        this.addCoupon();
+    },
+
+    async verifyActivateCoupon() {
+       const code = String(this.activateCouponCode || '').trim().toUpperCase();
+       if (!code) return alert("請先輸入或掃描待激活券序號");
+       this.checkingActivate = true;
+       const res = await callApi('checkActivatableCoupon', { code });
+       this.checkingActivate = false;
+       if (res && res.success) {
+         this.activateCouponCode = res.data.code;
+         this.activateCouponVerified = res.data.code;
+         if (!this.activateCouponExpiry) {
+           this.activateCouponExpiry = this.computeDefaultExpiryIso();
+         }
+       } else {
+         this.activateCouponVerified = '';
+         alert((res && res.message) || '序號檢核失敗');
+       }
     },
 
     onCustomerSelect() {
@@ -520,7 +588,11 @@ const app = createApp({
         isInternal: this.mode === 'internal',
         coupons: validCoupons, 
         note: noteStr,
-        customDate: this.mode === 'internal' ? this.internalDate : null
+        customDate: this.mode === 'internal' ? this.internalDate : null,
+        receiptTitle: this.mode === 'sales' ? String(this.receiptTitle || '').trim() : '',
+        taxId: this.mode === 'sales' ? String(this.taxId || '').trim() : '',
+        activateCouponCode: (this.mode === 'sales' && this.pricing.netMat >= 200) ? String(this.activateCouponCode || '').trim().toUpperCase() : '',
+        activateCouponExpiry: (this.mode === 'sales' && this.pricing.netMat >= 200) ? (this.activateCouponExpiry || this.computeDefaultExpiryIso()) : ''
       };
 
       if (this.mode === 'sales') {
@@ -544,6 +616,12 @@ const app = createApp({
           this.manualReason = ''; 
           this.hasStudentId = false;
           this.activityName = ''; 
+          this.receiptTitle = '';
+          this.taxId = '';
+          this.showReceiptMeta = false;
+          this.activateCouponCode = '';
+          this.activateCouponVerified = '';
+          this.activateCouponExpiry = this.computeDefaultExpiryIso();
           this.processing = false;
           this.showMobileCart = false;
 

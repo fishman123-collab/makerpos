@@ -33,7 +33,17 @@ createApp({
 
       rawOrders: [],
       showReceiptModal: false,
-      receiptData: {}
+      receiptData: {},
+
+      couponGen: {
+        hours: 1,
+        preprint: true,
+        count: 4,
+        expiryDate: '',
+        note: '',
+        namesText: ''
+      },
+      lastGeneratedCoupons: null
     }
   },
   computed: {
@@ -63,6 +73,8 @@ createApp({
             items: [],
             note: row.note,
             coupon: row.coupon,
+            receiptTitle: row.receiptTitle || '',
+            taxId: row.taxId || '',
             totalAmount: 0
           };
         }
@@ -353,30 +365,112 @@ createApp({
       };
 
       const discLabel = getDiscountName();
+      const rTitle = String(order.receiptTitle || '').trim();
+      const rTaxId = String(order.taxId || '').trim();
+      const origCustomer = String(order.customer || '').trim();
+      const payeeName = rTitle || origCustomer;
+      const appendTitleMeta = (baseNote) => {
+        if (!baseNote) return '';
+        if (!rTitle && !rTaxId) return baseNote;
+        let out = baseNote;
+        if (origCustomer && !out.includes(origCustomer)) out += `，${origCustomer}`;
+        if (rTaxId) out += `。統一編號：${rTaxId}`;
+        return out;
+      };
 
       if (equipItems.length > 0) {
-         note003 = `${dateStr} ${equipItems.join("，")}`;
+         let base003 = `${dateStr} ${equipItems.join("，")}`;
          if (usedDiscOnEquip > 0) {
-            note003 += `，${discLabel}：-${usedDiscOnEquip}`;
+            base003 += `，${discLabel}：-${usedDiscOnEquip}`;
          }
+         note003 = appendTitleMeta(base003);
       }
 
       if (matItems.length > 0) {
-         note004 = `${dateStr} ${matItems.join("，")}`;
+         let base004 = `${dateStr} ${matItems.join("，")}`;
          if (usedDiscOnMat > 0) {
-            note004 += `，${discLabel}：-${usedDiscOnMat}`;
+            base004 += `，${discLabel}：-${usedDiscOnMat}`;
          }
+         note004 = appendTitleMeta(base004);
       }
 
       this.receiptData = {
         id: order.id,
-        customer: order.customer,
+        customer: payeeName,
+        hasTitle: Boolean(rTitle),
         fee003: netEquip,
         note003: note003,
         fee004: netMat,
         note004: note004
       };
       this.showReceiptModal = true;
+    },
+    computeDefaultExpiryIso() {
+      const holidaysMmdd = ['01-01', '02-28', '04-04', '04-05', '05-01', '10-10'];
+      const holidaysFull = [
+        '2026-02-16','2026-02-17','2026-02-18','2026-02-19','2026-02-20',
+        '2026-06-19','2026-09-25',
+        '2027-02-05','2027-02-06','2027-02-07','2027-02-08','2027-02-09',
+        '2027-06-09','2027-09-15'
+      ];
+      const d = new Date();
+      d.setHours(0, 0, 0, 0);
+      d.setDate(d.getDate() + 30);
+      const fmt = (dt) => `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}-${String(dt.getDate()).padStart(2,'0')}`;
+      let guard = 0;
+      while (guard < 14) {
+        const s = fmt(d);
+        if (d.getDay() !== 1 && !holidaysMmdd.includes(s.slice(5)) && !holidaysFull.includes(s)) break;
+        d.setDate(d.getDate() + 1);
+        guard++;
+      }
+      return fmt(d);
+    },
+    openCouponsTab() {
+      this.currentTab = 'coupons';
+      if (!this.couponGen.expiryDate) {
+        this.couponGen.expiryDate = this.computeDefaultExpiryIso();
+      }
+      try {
+        const saved = localStorage.getItem('maker_coupon_print_data');
+        if (saved) this.lastGeneratedCoupons = JSON.parse(saved);
+      } catch (e) {}
+    },
+    onCouponTypeChange() {
+      if (this.couponGen.hours === 3) {
+        this.couponGen.preprint = false;
+        if (!this.couponGen.expiryDate) this.couponGen.expiryDate = this.computeDefaultExpiryIso();
+      } else {
+        this.couponGen.preprint = true;
+      }
+    },
+    async submitGenerateCoupons() {
+      const names = this.couponGen.preprint
+        ? []
+        : this.couponGen.namesText.split('\n').map(s => s.trim()).filter(Boolean);
+      const payload = {
+        hours: this.couponGen.hours,
+        preprint: this.couponGen.preprint,
+        count: this.couponGen.count || 4,
+        expiryDate: this.couponGen.preprint ? '' : (this.couponGen.expiryDate || this.computeDefaultExpiryIso()),
+        note: this.couponGen.note || '',
+        names
+      };
+      this.loading = true;
+      const res = await callApi('adminBatchGenerateCoupons', payload);
+      this.loading = false;
+      if (!res || !res.success) {
+        return alert((res && res.message) || '產生使用券失敗');
+      }
+      this.lastGeneratedCoupons = res.data;
+      localStorage.setItem('maker_coupon_print_data', JSON.stringify(res.data));
+      alert(res.message);
+      window.open('coupon_print.html', '_blank');
+    },
+    openLastCouponPrint() {
+      if (!this.lastGeneratedCoupons) return;
+      localStorage.setItem('maker_coupon_print_data', JSON.stringify(this.lastGeneratedCoupons));
+      window.open('coupon_print.html', '_blank');
     },
     copyText(text) {
       navigator.clipboard.writeText(text).then(() => {

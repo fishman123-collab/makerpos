@@ -266,6 +266,48 @@
             <input type="text" class="form-control form-control-sm" v-model="manualReason" placeholder="輸入折抵原因 (必填)">
         </div>
 
+        <!-- 選填：收據抬頭與統一編號（手機友善可收合） -->
+        <div class="border rounded bg-white mb-2 p-2">
+          <div class="d-flex justify-content-between align-items-center" style="cursor:pointer;" @click="showReceiptMeta = !showReceiptMeta">
+            <span class="small fw-bold text-secondary">
+              <i class="fa-solid fa-file-invoice me-1"></i> 收據抬頭 / 統編
+              <span v-if="receiptTitle || taxId" class="badge bg-info text-dark ms-1">已填</span>
+              <span v-else class="text-muted fw-normal">(選填)</span>
+            </span>
+            <i class="fa-solid small text-muted" :class="showReceiptMeta ? 'fa-chevron-up' : 'fa-chevron-down'"></i>
+          </div>
+          <div v-if="showReceiptMeta" class="mt-2 pt-2 border-top">
+            <input type="text" class="form-control form-control-sm mb-2" v-model.trim="receiptTitle" placeholder="收據抬頭（繳款人將改用此名稱）">
+            <input type="text" class="form-control form-control-sm" v-model.trim="taxId" inputmode="numeric" maxlength="10" placeholder="統一編號（例如：15585277）">
+          </div>
+        </div>
+
+        <!-- 滿額贈 1 小時設備使用券（實付耗材費 >= $200 自動顯示） -->
+        <div v-if="pricing.netMat >= 200" class="border border-success rounded p-2 mb-2" style="background:#f0fdf4;">
+          <div class="small fw-bold text-success mb-1">
+            <i class="fa-solid fa-gift me-1"></i> 實付耗材滿 $200（${{ pricing.netMat }}），可贈 1 小時設備券 1 張！
+          </div>
+          <div class="input-group input-group-sm mb-1">
+            <span class="input-group-text bg-white"><i class="fa-solid fa-ticket text-success"></i></span>
+            <input type="text" class="form-control" v-model.trim="activateCouponCode" placeholder="掃描或輸入待激活券序號 (TNMK...)" style="text-transform:uppercase;">
+            <button type="button" class="btn btn-success px-2" @click="scanActivateCoupon">
+              <i class="fa-solid fa-qrcode"></i> 掃碼
+            </button>
+            <button type="button" class="btn btn-outline-success px-2" @click="verifyActivateCoupon" :disabled="checkingActivate">
+              <span v-if="checkingActivate" class="spinner-border spinner-border-sm"></span>
+              <span v-else>檢核</span>
+            </button>
+          </div>
+          <div v-if="activateCouponVerified" class="small text-success fw-bold mb-1">
+            ✅ 序號 {{ activateCouponVerified }} 確認為「未激活」，結帳時將自動激活並記名！
+          </div>
+          <div class="d-flex align-items-center gap-2 mt-1">
+            <span class="small text-muted text-nowrap">使用期限：</span>
+            <input type="date" class="form-control form-control-sm" v-model="activateCouponExpiry">
+          </div>
+          <div class="text-muted mt-1" style="font-size:0.72rem;">預設 +30 天（遇週一/國定假日自動順延），可手動調整。</div>
+        </div>
+
         <div class="d-flex justify-content-between align-items-center mt-3">
           <div><div class="small text-muted">應付金額</div><div class="bill-total">${{ pricing.finalTotal }}</div></div>
           <button class="btn btn-primary px-4 py-2 fw-bold rounded-pill shadow-sm" @click="submitOrder" :disabled="cart.length === 0 || processing">

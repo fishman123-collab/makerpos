@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <title>創客空間設備使用券列印（1:1 滿版 A4 四聯）</title>
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 0;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+      color: #2b2b2b;
+    }
+    body {
+      background: #e5e7eb;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+    .toolbar {
+      width: 210mm;
+      max-width: 100%;
+      background: #fff;
+      border: 1px solid #d1d5db;
+      border-radius: 10px;
+      padding: 10px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    }
+    .toolbar-title {
+      font-size: 15px;
+      font-weight: 800;
+      color: #1f2937;
+    }
+    .toolbar-actions { display: flex; gap: 8px; }
+    .btn {
+      border: none;
+      border-radius: 6px;
+      padding: 9px 16px;
+      font-size: 14px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .btn-print { background: #0d47a1; color: #fff; }
+    .btn-print:hover { background: #0b3a82; }
+    .btn-close { background: #e5e7eb; color: #374151; }
+    .btn-close:hover { background: #d1d5db; }
+
+    #pages-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      width: 210mm;
+      max-width: 100%;
+    }
+    .coupon-page {
+      position: relative;
+      width: 210mm;
+      height: 297mm;
+      max-width: 100%;
+      background-image: url("images/coupon_bg_1hr.jpg");
+      background-size: 100% 100%;
+      background-repeat: no-repeat;
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.16);
+      overflow: hidden;
+      page-break-after: always;
+    }
+    .coupon-page:last-child {
+      page-break-after: auto;
+    }
+
+    /* 每聯精準對位元素（依 1448x2048 原版底圖，每聯間距 516/2048 = 25.1953%） */
+    .ov-hour-patch {
+      position: absolute;
+      left: 39.85%;
+      width: 2.55%;
+      height: 3.10%;
+      background: #f6f3e6;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 27pt;
+      font-weight: 900;
+      color: #2c241b;
+      line-height: 1;
+    }
+    .ov-serial {
+      position: absolute;
+      left: 10.6%;
+      width: 14.5%;
+      height: 2.6%;
+      display: flex;
+      align-items: center;
+      font-size: 10.5pt;
+      font-weight: 700;
+      font-family: "Consolas", "Courier New", monospace;
+      color: #3f3a34;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+    .ov-qr-box {
+      position: absolute;
+      left: 24.45%;
+      width: 7.75%;
+      aspect-ratio: 1 / 1;
+      background: #fff;
+      border: 1.5px solid #9ca3af;
+      padding: 1.5px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .ov-qr-box img {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .ov-name {
+      position: absolute;
+      left: 51.6%;
+      width: 16.5%;
+      height: 2.8%;
+      display: flex;
+      align-items: flex-end;
+      font-size: 15pt;
+      font-weight: 700;
+      color: #3a352f;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+    .ov-expiry {
+      position: absolute;
+      left: 51.4%;
+      width: 16.8%;
+      height: 2.8%;
+      display: flex;
+      align-items: flex-end;
+      font-size: 14.5pt;
+      font-weight: 700;
+      color: #3a352f;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+    .ov-note8 {
+      position: absolute;
+      left: 80.5%;
+      width: 18%;
+      font-size: 9.8pt;
+      font-weight: 800;
+      color: #2b2620;
+      white-space: nowrap;
+    }
+    .empty-msg {
+      background: #fff;
+      padding: 40px 20px;
+      border-radius: 10px;
+      text-align: center;
+      color: #dc2626;
+      font-weight: bold;
+    }
+
+    @media print {
+      html, body {
+        width: 210mm;
+        background: #fff !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        gap: 0 !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .toolbar { display: none !important; }
+      #pages-wrap { width: 210mm !important; gap: 0 !important; }
+      .coupon-page {
+        width: 210mm !important;
+        height: 297mm !important;
+        max-width: none !important;
+        box-shadow: none !important;
+        margin: 0 !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <div class="toolbar-title" id="toolbar-title">🎟️ 創客空間設備使用券列印預覽（1:1 滿版 A4 四聯）</div>
+    <div class="toolbar-actions">
+      <button type="button" id="print-btn" class="btn btn-print">🖨️ 列印使用券（A4 滿版）</button>
+      <button type="button" id="close-btn" class="btn btn-close">✕ 關閉視窗</button>
+    </div>
+  </div>
+  <div id="pages-wrap"></div>
+  <script src="coupon_print.js"></script>
+</body>
+</html>
